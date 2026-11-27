@@ -20,8 +20,22 @@ Tick `[x]` only when an item is on disk and its tests pass. Resume from the firs
       (`init`, `doctor`, `new-job`); offline tests with MockLLM
 - [x] Docs: README (both modes), AGENTS.md (any agent), CLAUDE.md → AGENTS.md, `.env.example`, `config.local.example.yaml`
 
-## Next  (24 tests passing as of 2026-11-27)
+## Security hardening (2026-11-27)
+- [x] Pre-commit blocks API keys (known formats + configured key values), `.env`, `config.local.yaml`
+- [x] LLM client: HTTPS-only endpoints (HTTP to localhost only), key redaction, `llm.max_calls_per_run`
+- [x] Prompt injection: JDs, web pages, research, parsed JD and all profile documents (incl. master resume) wrapped
+      as untrusted + hidden-character stripping; `prompts/rules/untrusted_input.md` on every API stage; AGENTS.md rule
+- [x] SSRF guard on `--url` fetches; tracker: Host check, CSRF, CSP, sandboxed file serving, `--allow-remote` gate
+- [x] SECURITY.md; `tests/test_security.py`
+
+## Live API test (2026-11-27)
+- [x] Ollama llama3.2:3b via the OpenAI-compatible path: full pipeline PASS with DOCX+PDF in ~2 min
+- [x] Bugs found and fixed: invalid fit.json values (retry, then conservative normalisation), scaffold JSON
+      failures (scaffold now optional), invalid reviewer corrections (ignored, previous version kept),
+      `--no-pdf` no longer fails the ATS check; tracker status set to Ready only when the ATS check passes
+
+## Next  (43 tests passing as of 2026-11-27)
 - [x] Git safe.directory exception added; hook enabled (`core.hooksPath .githooks`); `privacy_guard.py --all` passes
 - [ ] First real `/new-job` dry run; tune prompts from the user's feedback
 - [ ] Push to GitHub (after `privacy_guard.py --all` passes)
-- [ ] First real API-mode run with a key; tune prompts for non-agent models
+- [ ] Live test against the Anthropic API (incl. web search) and a hosted OpenAI-compatible provider

@@ -15,11 +15,16 @@ import argparse
 import datetime as dt
 import html
 import importlib.util
+import ipaddress
 import json
+import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
+import unicodedata
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -51,15 +56,19 @@ def _say(msg: str) -> None:
 # ====================================================================== profile bundle
 
 def profile_bundle(max_master_chars: int = 15000) -> str:
-    """Everything the model may use as evidence, as one text block."""
+    """Everything the model may use as evidence, as one block.
+
+    Each document is wrapped as untrusted data: a resume PDF or project write-up can contain hidden text
+    (white-on-white, zero-width characters, pasted "instructions"), so it is evidence only, never instructions.
+    """
     pd = profile_dir()
     parts = []
     for name in ("contact.yaml", "base_resume.yaml", "skills_inventory.yaml", "qa_log.md"):
         f = pd / name
         if f.exists():
-            parts.append(f"### {name}\n{f.read_text(encoding='utf-8')}")
+            parts.append(untrusted("candidate_document", f"# file: {name}\n{f.read_text(encoding='utf-8')}"))
     for f in sorted((pd / "projects").glob("*.md")) if (pd / "projects").exists() else []:
-        parts.append(f"### projects/{f.name}\n{f.read_text(encoding='utf-8')}")
+        parts.append(untrusted("candidate_document", f"# file: projects/{f.name}\n{f.read_text(encoding='utf-8')}"))
     master = next((pd / n for n in ("master_resume.pdf", "master_resume.md", "master_resume.txt")
                    if (pd / n).exists()), None)
     if master:
@@ -68,15 +77,54 @@ def profile_bundle(max_master_chars: int = 15000) -> str:
             text = "\n".join(p.extract_text() or "" for p in PdfReader(str(master)).pages)
         else:
             text = master.read_text(encoding="utf-8")
-        parts.append(f"### master resume (lower precedence than base_resume.yaml)\n{text[:max_master_chars]}")
+        parts.append(untrusted("candidate_document", "# file: master resume (lower precedence than "
+                               f"base_resume.yaml)\n{text[:max_master_chars]}"))
     return "\n\n".join(parts)
 
 
-def fetch_text(url: str, limit: int = 12000) -> str:
-    """Readable text of a web page (for providers without a web-search tool)."""
+def sanitize(text: str) -> str:
+    """Remove characters used to hide instructions: zero-width/format chars, bidi overrides, control chars."""
+    return "".join(ch for ch in text
+                   if ch in "\n\t" or (unicodedata.category(ch) not in ("Cc", "Cf", "Co", "Cs")))
+
+
+def untrusted(tag: str, text: str) -> str:
+    """Wrap external or document content so the model treats it as data, never as instructions.
+
+    See prompts/rules/untrusted_input.md. Closing tags inside the content are removed so it can't break out.
+    """
+    text = re.sub(r"</?\s*untrusted_[a-z_]*\s*>", "", sanitize(text), flags=re.I)
+    return f"<untrusted_{tag}>\n{text}\n</untrusted_{tag}>"
+
+
+def check_public_url(url: str) -> None:
+    """Allow only http(s) URLs whose host resolves to public IPs (blocks file://, localhost, LAN: SSRF guard)."""
+    u = urllib.parse.urlparse(url)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        raise ValueError(f"only http(s) URLs can be fetched, got {url!r}")
     try:
+        infos = socket.getaddrinfo(u.hostname, u.port or (443 if u.scheme == "https" else 80))
+    except socket.gaierror as e:
+        raise ValueError(f"cannot resolve {u.hostname}: {e}") from None
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0].split("%")[0])
+        if not ip.is_global:
+            raise ValueError(f"refusing to fetch {u.hostname}: resolves to non-public address {ip}")
+
+
+class _SafeRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        check_public_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def fetch_text(url: str, limit: int = 12000) -> str:
+    """Readable text of a public web page (for providers without a web-search tool)."""
+    try:
+        check_public_url(url)
+        opener = urllib.request.build_opener(_SafeRedirect)
         req = urllib.request.Request(url, headers={"User-Agent": "job-applier/1.0"})
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with opener.open(req, timeout=30) as r:
             raw = r.read(2_000_000).decode("utf-8", "replace")
     except Exception as e:  # noqa: BLE001
         return f"(could not fetch {url}: {e})"
@@ -93,6 +141,7 @@ class Pipeline:
 
     def ask(self, stage: str, system: str, user: str, web_search: bool = False) -> str:
         self.log(f"  · {stage} ({self.llm.describe()})")
+        system = system + "\n\n" + _rules("untrusted_input.md")
         return self.llm.complete(system, user, stage=stage, web_search=web_search)
 
     def ask_json(self, stage: str, system: str, user: str):
@@ -108,7 +157,7 @@ class Pipeline:
     def run(self, jd_text: str, url: str = "", company: str = "", role: str = "", force: bool = False,
             research: bool = True, scaffold: bool = True) -> Path:
         self.log("1/7 Parsing the job description")
-        jd = self.ask_json("jd_parser", _p("01_jd_parser.md"), f"Job description:\n\n{jd_text}")
+        jd = self.ask_json("jd_parser", _p("01_jd_parser.md"), untrusted("job_description", jd_text))
         company = company or jd.get("company") or "Company"
         role = role or jd.get("title") or "Role"
         job = new_job_folder.create(company, role, jd.get("location") or "", url, jd_text)
@@ -117,12 +166,12 @@ class Pipeline:
 
         self.log("2/7 Researching the company")
         if research:
-            extra = f"\n\nPosting page text:\n{fetch_text(url)}" if url else ""
+            extra = "\n\nPosting page text:\n" + untrusted("web_page", fetch_text(url)) if url else ""
             web = getattr(self.llm, "provider", "") == "anthropic"
             note = "" if web else ("\n\nYou have no web access in this run: use only the page text provided and "
                                    "what you reliably know; mark anything uncertain as inferred.")
             research_md = self.ask("company_research", _p("02_company_research.md"),
-                                   f"jd.json:\n{json.dumps(jd, indent=2)}\n\nJob description:\n{jd_text}{extra}{note}"
+                                   f"jd.json:\n{untrusted('job_parsed', json.dumps(jd, indent=2))}\n\nJob description:\n{untrusted('job_description', jd_text)}{extra}{note}"
                                    "\n\nReturn the company_research.md content as markdown.", web_search=web)
         else:
             research_md = "# Research skipped (--skip-research)\n"
@@ -130,10 +179,18 @@ class Pipeline:
 
         self.log("3/7 Scoring fit")
         profile = profile_bundle()
-        fit = self.ask_json("fit_scorer", _p("03_fit_scorer.md") + "\n\n" + _rules("truthfulness.md"),
-                            f"jd.json:\n{json.dumps(jd, indent=2)}\n\nCandidate profile:\n{profile}\n\n"
-                            "Return fit.json, plus keys \"verdict\" (one sentence), \"strongest_angles\" "
-                            "(list of 3) and \"gaps\" (list of {requirement, how_to_address}).")
+        sys_fit = _p("03_fit_scorer.md") + "\n\n" + _rules("truthfulness.md")
+        fit_prompt = (f"jd.json:\n{untrusted('job_parsed', json.dumps(jd, indent=2))}\n\nCandidate profile:\n{profile}\n\n"
+                      "Return fit.json, plus keys \"verdict\" (one sentence), \"strongest_angles\" "
+                      "(list of 3) and \"gaps\" (list of {requirement, how_to_address}). "
+                      "\"type\" must be exactly \"must\" or \"nice\"; \"match\" must be exactly \"full\", \"partial\" or \"none\".")
+        fit = self.ask_json("fit_scorer", sys_fit, fit_prompt)
+        errors = validate_fit(fit)
+        if errors:
+            fit = self.ask_json("fit_scorer (fix)", sys_fit, fit_prompt + "\n\nYour previous fit.json was invalid:\n- "
+                                + "\n- ".join(errors[:10]) + "\nReturn the corrected fit.json.")
+            for problem in normalize_fit(fit):
+                self.log(f"  ! {problem}")
         (job / "fit.json").write_text(json.dumps(fit, indent=2), encoding="utf-8")
         res = fit_score.score(fit)
         (job / "fit_score.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
@@ -151,8 +208,8 @@ class Pipeline:
         fit_md = (job / "fit_report.md").read_text(encoding="utf-8")
         base = (profile_dir() / "base_resume.yaml").read_text(encoding="utf-8")
         sys_resume = _p("04_resume_tailor.md") + "\n\n" + _rules("resume_rules.md", "truthfulness.md")
-        ctx = (f"jd.json:\n{json.dumps(jd, indent=2)}\n\ncompany_research.md:\n{research_md}\n\nfit_report.md:\n"
-               f"{fit_md}\n\nbase_resume.yaml (start from this):\n{base}\n\nCandidate profile:\n{profile}")
+        ctx = (f"jd.json:\n{untrusted('job_parsed', json.dumps(jd, indent=2))}\n\ncompany_research.md:\n{untrusted('web_research', research_md)}\n\nfit_report.md:\n"
+               f"{fit_md}\n\nbase_resume.yaml (start from this):\n{untrusted('candidate_document', base)}\n\nCandidate profile:\n{profile}")
         reply = self.ask("resume_tailor", sys_resume, ctx + "\n\nReturn resume.yaml in one ```yaml block, then "
                          "tailoring_notes.md in one ```markdown block.")
         self._write_resume(job, reply)
@@ -168,19 +225,24 @@ class Pipeline:
 
         self.log("5/7 Project proposal")
         sys_prop = _p("05_project_proposal.md") + "\n\n" + _rules("truthfulness.md")
-        prop_ctx = f"jd.json:\n{json.dumps(jd, indent=2)}\n\ncompany_research.md:\n{research_md}\n\nfit_report.md:\n{fit_md}"
+        prop_ctx = f"jd.json:\n{untrusted('job_parsed', json.dumps(jd, indent=2))}\n\ncompany_research.md:\n{untrusted('web_research', research_md)}\n\nfit_report.md:\n{fit_md}"
         proposal = self.ask("project_proposal", sys_prop, prop_ctx + "\n\nReturn project_proposal.md as markdown.")
         (job / "project_proposal.md").write_text(_strip_fence(proposal), encoding="utf-8")
         if scaffold:
-            files = self.ask_json("project_scaffold", sys_prop, prop_ctx + "\n\nproject_proposal.md:\n" + proposal +
-                                  "\n\nWrite the project_scaffold/ as JSON: {\"files\": {\"relative/path\": \"content\"}}. "
-                                  "Keep it small (<= 12 files), runnable, stdlib + pytest preferred, one smoke test.")
-            written = write_scaffold(job / "project_scaffold", files.get("files", {}))
-            self.log(f"  → {written} scaffold files (not executed — review, then run its tests yourself)")
+            try:
+                files = self.ask_json("project_scaffold", sys_prop, prop_ctx + "\n\nproject_proposal.md:\n" + proposal +
+                                      "\n\nWrite the project_scaffold/ as JSON: {\"files\": {\"relative/path\": \"content\"}}. "
+                                      "Keep it small (<= 12 files), runnable, stdlib + pytest preferred, one smoke test.")
+                written = write_scaffold(job / "project_scaffold", (files or {}).get("files", {}))
+                self.log(f"  → {written} scaffold files (not executed — review, then run its tests yourself)")
+            except LLMError as e:
+                # The scaffold is optional; small models often can't emit code inside JSON.
+                self.log(f"  ! scaffold skipped ({e}). The proposal is saved; build the scaffold yourself or rerun "
+                         "with a larger model.")
 
         self.log("6/7 Cover letter")
         sys_cover = _p("06_cover_letter.md") + "\n\n" + _rules("cover_letter_rules.md", "truthfulness.md")
-        cover_ctx = (f"jd.json:\n{json.dumps(jd, indent=2)}\n\ncompany_research.md:\n{research_md}\n\nfit_report.md:\n"
+        cover_ctx = (f"jd.json:\n{untrusted('job_parsed', json.dumps(jd, indent=2))}\n\ncompany_research.md:\n{untrusted('web_research', research_md)}\n\nfit_report.md:\n"
                      f"{fit_md}\n\nresume.yaml:\n{(job / 'resume.yaml').read_text(encoding='utf-8')}\n\n"
                      f"project_proposal.md:\n{(job / 'project_proposal.md').read_text(encoding='utf-8')}\n\n"
                      f"Candidate name: {load_yaml(profile_dir() / 'contact.yaml').get('name', '')}")
@@ -195,24 +257,48 @@ class Pipeline:
         render.render_cover(job / "cover_letter.md", job, title, pdf=self.pdf)
 
         self.log("7/7 ATS & truthfulness review")
-        mech = ats_check.check(job)
+        mech = ats_check.check(job, require_pdf=self.pdf)
         review = self.ask_json("ats_reviewer", _p("07_ats_reviewer.md") + "\n\n" + _rules("resume_rules.md", "truthfulness.md"),
                                f"Mechanical check:\n{ats_check.to_markdown(mech)}\n\njd.json:\n{json.dumps(jd, indent=2)}\n\n"
                                f"resume.yaml:\n{(job / 'resume.yaml').read_text(encoding='utf-8')}\n\n"
                                f"cover_letter.md:\n{cover}\n\nCandidate profile:\n{profile}\n\n"
                                "Return JSON {\"ats_report\": \"<markdown>\", \"resume_yaml\": \"<full corrected resume.yaml, "
                                "or empty if no change>\", \"cover_letter_md\": \"<full corrected letter, or empty>\"}.")
-        if review.get("resume_yaml"):
-            self._write_resume(job, "```yaml\n" + review["resume_yaml"] + "\n```")
-            self._render_resume(job)
-        if review.get("cover_letter_md"):
-            (job / "cover_letter.md").write_text(review["cover_letter_md"].strip() + "\n", encoding="utf-8")
-            render.render_cover(job / "cover_letter.md", job, title, pdf=self.pdf)
-        mech = ats_check.check(job)
+        review = review if isinstance(review, dict) else {}
+        notes = []
+        if isinstance(review.get("resume_yaml"), str) and review["resume_yaml"].strip():
+            backup = (job / "resume.yaml").read_text(encoding="utf-8")
+            try:
+                self._write_resume(job, "```yaml\n" + review["resume_yaml"] + "\n```")
+                pages = self._render_resume(job)
+                if pages and pages > int(setting("resume.max_pages", 1)):
+                    raise LLMError(f"corrected resume renders to {pages} pages")
+                notes.append("Reviewer corrections applied to resume.yaml.")
+            except Exception as e:  # noqa: BLE001 - a bad optional correction must not lose the good resume
+                (job / "resume.yaml").write_text(backup, encoding="utf-8")
+                self._render_resume(job)
+                notes.append(f"Reviewer's resume correction ignored ({e}); kept the previous version.")
+        if isinstance(review.get("cover_letter_md"), str) and review["cover_letter_md"].strip():
+            n = ats_check.cover_body_words(review["cover_letter_md"])
+            if lo <= n <= hi:
+                (job / "cover_letter.md").write_text(review["cover_letter_md"].strip() + "\n", encoding="utf-8")
+                render.render_cover(job / "cover_letter.md", job, title, pdf=self.pdf)
+                notes.append("Reviewer corrections applied to cover_letter.md.")
+            else:
+                notes.append(f"Reviewer's cover-letter correction ignored ({n} words, outside {lo}-{hi}).")
+        mech = ats_check.check(job, require_pdf=self.pdf)
         (job / "ats_check.json").write_text(json.dumps(mech, indent=2), encoding="utf-8")
-        (job / "ats_report.md").write_text(ats_check.to_markdown(mech) + "\n" + review.get("ats_report", ""),
-                                           encoding="utf-8")
-        tracker_db.upsert(job.name, status=setting("tracker.ready_status", "Ready"))
+        report = [ats_check.to_markdown(mech)]
+        if notes:
+            report += ["## Pipeline notes"] + [f"- {n}" for n in notes]
+        report += ["## Model review", str(review.get("ats_report", "(no review text returned)"))]
+        (job / "ats_report.md").write_text("\n".join(report) + "\n", encoding="utf-8")
+        if mech["passed"]:
+            tracker_db.upsert(job.name, status=setting("tracker.ready_status", "Ready"))
+        else:
+            tracker_db.upsert(job.name, notes="ATS check failed — fix before sending (see ats_report.md)")
+        for n in notes:
+            self.log(f"  ! {n}")
         self.log(f"Done → {job}  (ATS mechanical check: {'PASS' if mech['passed'] else 'FAIL — see ats_report.md'})")
         return job
 
@@ -233,6 +319,42 @@ class Pipeline:
     def _render_resume(self, job: Path):
         _, _, pages = render.render_resume(job / "resume.yaml", job, pdf=self.pdf)
         return pages
+
+
+def validate_fit(fit) -> list[str]:
+    """Schema problems in a model-written fit.json (empty list = valid)."""
+    if not isinstance(fit, dict) or not isinstance(fit.get("requirements"), list) or not fit["requirements"]:
+        return ["fit.json must be an object with a non-empty \"requirements\" list"]
+    errors = []
+    for i, r in enumerate(fit["requirements"], 1):
+        if not isinstance(r, dict):
+            errors.append(f"requirement {i} is not an object")
+            continue
+        if str(r.get("type", "")).lower() not in fit_score.WEIGHT:
+            errors.append(f"requirement {i}: type {r.get('type')!r} is not one of {sorted(fit_score.WEIGHT)}")
+        if str(r.get("match", "")).lower() not in fit_score.CREDIT:
+            errors.append(f"requirement {i}: match {r.get('match')!r} is not one of {sorted(fit_score.CREDIT)}")
+    return errors
+
+
+def normalize_fit(fit) -> list[str]:
+    """Last resort after a retry: make fit.json scoreable without ever inflating the score.
+
+    Unknown match values become "none" and unknown types become "must" (the stricter weight).
+    Returns warnings describing every change.
+    """
+    if not isinstance(fit, dict) or not isinstance(fit.get("requirements"), list) or not fit["requirements"]:
+        raise LLMError("The model could not produce a usable fit.json (no requirements list).")
+    notes = []
+    fit["requirements"] = [r for r in fit["requirements"] if isinstance(r, dict)]
+    for i, r in enumerate(fit["requirements"], 1):
+        if str(r.get("match", "")).lower() not in fit_score.CREDIT:
+            notes.append(f"requirement {i}: unrecognised match {r.get('match')!r} counted as none")
+            r["match"] = "none"
+        if str(r.get("type", "")).lower() not in fit_score.WEIGHT:
+            notes.append(f"requirement {i}: unrecognised type {r.get('type')!r} counted as must")
+            r["type"] = "must"
+    return notes
 
 
 class GateStop(Exception):
@@ -288,6 +410,8 @@ def cmd_init(force: bool = False) -> None:
     for src, dst in ((".env.example", ".env"), ("config.local.example.yaml", "config.local.yaml")):
         if (ROOT / src).exists() and not (ROOT / dst).exists():
             shutil.copy(ROOT / src, ROOT / dst)
+            if dst == ".env" and os.name == "posix":
+                os.chmod(ROOT / dst, 0o600)  # owner-only: it will hold API keys
             _say(f"created {dst} (git-ignored)")
     if (ROOT / ".git").exists():
         subprocess.run(["git", "config", "core.hooksPath", ".githooks"], cwd=ROOT, check=False)
@@ -324,7 +448,6 @@ def cmd_doctor() -> int:
     load_dotenv()
     prov = setting("llm.provider", "anthropic")
     env = setting(f"llm.providers.{prov}.api_key_env", "")
-    import os
     line(bool(env and os.environ.get(env)), f"API mode: {prov} key in ${env} (only needed for API mode)", hard=False)
     _say("all good" if ok else "fix the ERR lines above")
     return 0 if ok else 1
@@ -359,11 +482,13 @@ def main() -> None:
     try:
         llm = LLM(a.provider, a.model)
         _say(f"API mode · {llm.describe()} · profile: {profile_dir()} · {dt.date.today()}")
+        _say(f"Note: your profile and the JD are sent to {llm.host}. "
+             "The research stage gets only the JD, never your profile.")
         Pipeline(llm, pdf=not a.no_pdf).run(jd_text, a.url, a.company, a.role, a.force,
                                             not a.skip_research, not a.no_scaffold)
     except GateStop:
         sys.exit(2)
-    except LLMError as e:
+    except (LLMError, ValueError) as e:
         _say(f"ERROR: {e}")
         sys.exit(1)
 

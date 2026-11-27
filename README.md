@@ -87,6 +87,16 @@ The scaffold is written but never executed. Review it before you run it.
 
 Exit codes: `0` done, `2` stopped at the fit gate, `1` error.
 
+> **Status: API mode is experimental.**
+> - **Tested live:** the OpenAI-compatible path against a local Ollama model (`llama3.2:3b`). All seven stages ran end
+>   to end and produced DOCX and PDF output, and the ATS check passed.
+> - **Not yet tested live:** Anthropic's API (including its web-search research step) and hosted OpenAI-compatible
+>   providers (OpenAI, Gemini, OpenRouter).
+> - **Small local models aren't good enough for real applications.** A 3B model's fit scores varied from 0% to 90%
+>   across runs of the same JD. Use a large model, or agent mode, which is the most tested path.
+>
+> If you try API mode with another provider, please report what happens.
+
 **Notes for API mode:**
 - **Research:** with Anthropic, the research stage uses the web-search tool. With other providers it uses the posting
   page (`--url`) and the model's own knowledge, and marks inferences as such.
@@ -106,6 +116,20 @@ Everything for one job lands in `jobs/<date>_<company>_<role>/`:
 - **Updating:** tick **Applied** or change the status, and it's saved instantly.
 - **Customizing:** the title, statuses, summary cards, linked files and port all come from `config.yaml → tracker`.
   Edit `config.local.yaml` to change them without touching code.
+
+## Security
+
+See **[SECURITY.md](SECURITY.md)** for the full threat model. In short:
+- **API keys:** only in `.env` or environment variables. They're sent only over HTTPS (HTTP only to localhost),
+  redacted from errors, and blocked from commits by the pre-commit hook.
+- **Prompt injection:**
+  - Every JD, web page and profile document, master resume included, is passed to the model as untrusted data
+    under explicit injection rules.
+  - Hidden characters are stripped first.
+  - The truthfulness audit catches injected claims.
+- **Web fetching:** pages are fetched only from public `http(s)` addresses (SSRF guard).
+- **Tracker:** local-only, with DNS-rebinding and CSRF protection. It never runs scripts from job files.
+- **Cost cap:** `llm.max_calls_per_run` limits API calls per run. Also set a spend limit with your provider.
 
 ## Configuration
 
@@ -151,6 +175,7 @@ Everything for one job lands in `jobs/<date>_<company>_<role>/`:
 
 ```
 AGENTS.md                instructions for any coding agent (start here if you are an agent)
+SECURITY.md              threat model: API keys, personal data, prompt injection, tracker
 CLAUDE.md                Claude Code entry point (points to AGENTS.md)
 config.yaml              all settings · config.local.yaml = your overrides (ignored)
 .claude/commands/        slash-command playbooks: setup-profile, add-project, new-job, revise, tracker

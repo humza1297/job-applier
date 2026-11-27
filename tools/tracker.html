@@ -95,6 +95,9 @@ const state = { rows: [], statuses: [], cards: [], gate: 90, filter: "All", q: "
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
+// Only plain web links become clickable (blocks javascript:, data: and similar schemes).
+const safeUrl = (u) => /^https?:\/\//i.test(String(u || ""));
+
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 1400); }
 
 async function load() {
@@ -172,7 +175,7 @@ function renderTable() {
   $("rows").innerHTML = rows.map(r => `
     <tr data-id="${esc(r.id)}">
       <td class="num">${esc(r.created)}${r.applied_date ? `<div class="role">sent ${esc(r.applied_date)}</div>` : ""}</td>
-      <td><div class="co">${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:inherit">${esc(r.company)}</a>` : esc(r.company)}</div>
+      <td><div class="co">${safeUrl(r.url) ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" style="color:inherit">${esc(r.company)}</a>` : esc(r.company)}</div>
           <div class="role">${esc(r.role)}${r.location ? " · " + esc(r.location) : ""}</div></td>
       <td class="num fit ${fitClass(r.fit_score)}">${r.fit_score ? esc(r.fit_score) + "%" : "—"}</td>
       <td><input type="checkbox" data-act="applied" ${r.applied === "yes" ? "checked" : ""} aria-label="Applied"></td>

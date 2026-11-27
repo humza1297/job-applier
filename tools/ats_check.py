@@ -78,7 +78,7 @@ def pdf_text(path: Path) -> tuple[str, int]:
     return "\n".join(p.extract_text() or "" for p in r.pages), len(r.pages)
 
 
-def check(job: Path) -> dict:
+def check(job: Path, require_pdf: bool = True) -> dict:
     results: list[dict] = []
 
     def add(name, ok, detail="", hard=True):
@@ -96,7 +96,7 @@ def check(job: Path) -> dict:
         add("Page limit" if MAX_PAGES != 1 else "One page", pages <= MAX_PAGES, f"{pages} page(s)")
         add("PDF text is extractable", len(text.strip()) > 500, f"{len(text.strip())} chars")
     else:
-        add("PDF rendered", False, "resume.pdf missing")
+        add("PDF rendered", False, "resume.pdf missing" + ("" if require_pdf else " (--no-pdf)"), hard=require_pdf)
     if (job / "resume.docx").exists():
         dtext, flags = docx_text_and_flags(job / "resume.docx")
         text = text or dtext

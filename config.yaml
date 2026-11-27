@@ -69,6 +69,7 @@ llm:
   max_tokens: 8000
   temperature: null               # null = provider default (some newer models reject custom values)
   timeout_s: 300
+  max_calls_per_run: 25           # hard cap on API calls per run (cost / runaway guard)
   providers:
     anthropic:
       base_url: https://api.anthropic.com/v1

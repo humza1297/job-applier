@@ -125,3 +125,23 @@ def test_tracker_reads_identity_from_jd_header(tmp_path):
     d.mkdir()
     (d / "jd.md").write_text("# Data Scientist — Globex Corp\n\ntext", encoding="utf-8")
     assert tracker._identity_from_folder(d) == {"role": "Data Scientist", "company": "Globex Corp"}
+
+
+def test_invalid_fit_is_retried_then_normalized_conservatively():
+    base = responder()
+    attempts = []
+
+    def flaky(stage, system, user):
+        if stage.startswith("fit_scorer"):
+            attempts.append(stage)
+            reqs = [{"id": 1, "text": "Python", "type": "required", "match": "strong", "evidence": "x"},
+                    {"id": 2, "text": "AWS", "type": "nice", "match": "full", "evidence": "x"}]
+            return "```json\n" + json.dumps({"requirements": reqs}) + "\n```"
+        return base(stage, system, user)
+    logs = []
+    with pytest.raises(jobapplier.GateStop) as e:
+        jobapplier.Pipeline(MockLLM(flaky), pdf=False, log=logs.append).run("JD")
+    assert attempts == ["fit_scorer", "fit_scorer (fix)"]
+    fit = json.loads((e.value.job / "fit.json").read_text(encoding="utf-8"))
+    assert fit["requirements"][0]["match"] == "none" and fit["requirements"][0]["type"] == "must"
+    assert any("counted as none" in m for m in logs)
