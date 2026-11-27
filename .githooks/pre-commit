@@ -1,0 +1,7 @@
+#!/bin/sh
+# Blocks commits that include personal data (profile/, jobs/, or your contact details).
+# Enable once per clone:  git config core.hooksPath .githooks
+if [ -x ".venv/Scripts/python" ]; then PY=".venv/Scripts/python"
+elif [ -x ".venv/bin/python" ]; then PY=".venv/bin/python"
+else PY="python"; fi
+exec "$PY" tools/privacy_guard.py --staged

@@ -1,0 +1,37 @@
+# Fictional example of the golden one-page resume, structured for tools/render.py.
+title: Machine Learning Engineer
+summary:
+  - Machine learning engineer with 3 years building NLP and document AI systems for enterprise clients.
+  - Cut document classification cost 12x at equal accuracy by benchmarking open models against a GPT baseline.
+  - Built evaluation harnesses that became the team's standard for shipping new models.
+experience:
+  - company: Northwind Analytics
+    role: Machine Learning Engineer
+    location: Toronto, ON
+    dates: March 2024 – Present
+    bullets:
+      - Built a document classification service that matched the GPT-4 baseline at **12x lower cost**, serving 40k documents per day.
+      - Designed an evaluation harness scoring models on accuracy, cost and latency, with every run tracked in **MLflow**.
+      - Created a labeled benchmark of 3,000 documents using model-assisted labeling with human review of disagreements.
+      - Deployed models behind **FastAPI** on AWS ECS with Docker, cutting p95 latency from 3.1s to 0.9s.
+  - company: Contoso Labs
+    role: Data Science Intern
+    location: Toronto, ON
+    dates: May 2023 – December 2023
+    bullets:
+      - Trained a churn model in scikit-learn that lifted retention-campaign precision from 0.41 to **0.58**.
+      - Built Streamlit dashboards used weekly by the marketing team to track model performance.
+education:
+  - school: University of Toronto
+    degree: Master of Science, Computer Science
+    date: December 2023
+  - school: University of Waterloo
+    degree: Bachelor of Mathematics, Statistics
+    date: April 2021
+skills:
+  - group: Languages
+    items: Python, SQL, TypeScript
+  - group: ML & LLMs
+    items: PyTorch, Hugging Face Transformers, scikit-learn, LangChain, RAG, LLM evaluation
+  - group: MLOps & Cloud
+    items: AWS (ECS, S3, SageMaker), Docker, FastAPI, MLflow, GitHub Actions

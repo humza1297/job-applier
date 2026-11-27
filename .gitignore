@@ -1,0 +1,23 @@
+# ---- Personal data: never committed ----
+profile/
+jobs/
+*.local.*
+!config.local.example.yaml
+.env
+
+# ---- Python ----
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# ---- OS / editor ----
+.DS_Store
+Thumbs.db
+~$*.docx
+.claude/settings.local.json
+
+# ---- Machine-specific ----
+.claude/launch.json
+config.local.yaml

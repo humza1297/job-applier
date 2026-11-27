@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Application Tracker</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --surface: #ffffff; --text: #16181d; --muted: #6b7280; --border: #e3e6ea;
+    --accent: #2f5bd3; --accent-soft: #e8eefc; --good: #1f8a4c; --warn: #b7791f; --bad: #c2410c;
+    --row-hover: #f9fafb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115; --surface: #171a21; --text: #e7e9ee; --muted: #9aa1ad; --border: #2a2f3a;
+      --accent: #7c9cff; --accent-soft: #1e2740; --good: #4ade80; --warn: #fbbf24; --bad: #fb923c;
+      --row-hover: #1c2029;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; }
+  .sub { color: var(--muted); font-size: 12px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 18px 0; }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .stat .n { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .stat .l { color: var(--muted); font-size: 12px; }
+  .stat.hero { border-color: var(--accent); background: var(--accent-soft); }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  .chip { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px;
+          padding: 5px 12px; cursor: pointer; font: inherit; font-size: 13px; }
+  .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  input[type=search] { flex: 1; min-width: 180px; padding: 7px 10px; border: 1px solid var(--border);
+          border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; cursor: pointer; user-select: none; white-space: nowrap; }
+  th[data-sort]:hover { color: var(--text); }
+  tr:hover td { background: var(--row-hover); }
+  tr:last-child td { border-bottom: 0; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .co { font-weight: 600; }
+  .role { color: var(--muted); font-size: 13px; }
+  .fit { font-weight: 600; }
+  .fit.good { color: var(--good); } .fit.mid { color: var(--warn); } .fit.low { color: var(--bad); }
+  select, textarea { font: inherit; font-size: 13px; color: var(--text); background: var(--surface);
+          border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; }
+  textarea { width: 100%; min-width: 160px; resize: vertical; min-height: 30px; }
+  input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+  .files a { display: inline-block; margin: 0 8px 3px 0; color: var(--accent); text-decoration: none; font-size: 13px; }
+  .files a:hover { text-decoration: underline; }
+  .empty { padding: 40px; text-align: center; color: var(--muted); }
+  .toast { position: fixed; bottom: 16px; right: 16px; background: var(--text); color: var(--bg); padding: 8px 14px;
+           border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  @media (max-width: 640px) { .hide-sm { display: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="title">Application Tracker</h1>
+    <span class="sub" id="updated">Loading…</span>
+  </header>
+
+  <section class="stats" id="stats"></section>
+
+  <div class="bar" id="filters"></div>
+  <div class="card">
+    <table>
+      <thead>
+        <tr>
+          <th data-sort="created">Saved</th>
+          <th data-sort="company">Company / role</th>
+          <th data-sort="fit_score">Fit</th>
+          <th data-sort="applied">Applied</th>
+          <th data-sort="status">Status</th>
+          <th>Files</th>
+          <th class="hide-sm">Notes</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="empty" hidden>No applications yet. Add one with <code>/new-job</code> in your coding agent, or <code>python tools/jobapplier.py new-job</code> (API mode).</div>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const state = { rows: [], statuses: [], cards: [], gate: 90, filter: "All", q: "", sort: "created", dir: -1 };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 1400); }
+
+async function load() {
+  try {
+    const r = await fetch("/api/applications");
+    const data = await r.json();
+    state.rows = data.rows; state.statuses = data.statuses; state.cards = data.stat_cards || []; state.gate = data.gate;
+    if (data.title) { document.title = data.title; $("title").textContent = data.title; }
+    $("updated").textContent = "Updated " + new Date().toLocaleTimeString();
+    render();
+  } catch (e) { $("updated").textContent = "Can't reach the tracker server — is tools/tracker.py running?"; }
+}
+
+async function save(id, patch) {
+  const r = await fetch("/api/applications/" + encodeURIComponent(id), {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(patch) });
+  const row = await r.json();
+  if (!r.ok) { toast(row.error || "Save failed"); return load(); }
+  const i = state.rows.findIndex(x => x.id === id);
+  state.rows[i] = { ...state.rows[i], ...row };
+  toast("Saved"); render();
+}
+
+function daysAgo(n) { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); }
+
+// Each card is defined in config.yaml → tracker.stat_cards; "kind" picks how it is computed.
+const CARD_KINDS = {
+  applied: (rows) => rows.filter(r => r.applied === "yes").length,
+  applied_since_days: (rows, c) => rows.filter(r => r.applied === "yes" && r.applied_date >= daysAgo(c.days || 7)).length,
+  not_applied_in: (rows, c) => rows.filter(r => r.applied !== "yes" && (c.statuses || []).includes(r.status)).length,
+  status: (rows, c) => rows.filter(r => r.status === c.status).length,
+  total: (rows) => rows.length,
+  avg_fit: (rows) => {
+    const s = rows.filter(r => r.fit_score !== "");
+    return s.length ? (s.reduce((a, r) => a + parseFloat(r.fit_score), 0) / s.length).toFixed(0) + "%" : "—";
+  },
+};
+
+function renderStats() {
+  $("stats").innerHTML = state.cards.map((c, i) => {
+    const fn = CARD_KINDS[c.kind];
+    const n = fn ? fn(state.rows, c) : "?";
+    return `<div class="stat${i === 0 ? " hero" : ""}"><div class="n">${esc(n)}</div><div class="l">${esc(c.label)}</div></div>`;
+  }).join("");
+}
+
+function renderFilters() {
+  const opts = ["All", "Not applied", ...state.statuses];
+  $("filters").innerHTML = opts.map(o =>
+    `<button class="chip" aria-pressed="${o === state.filter}" data-f="${esc(o)}">${esc(o)}</button>`).join("") +
+    `<input type="search" id="q" placeholder="Search company or role" value="${esc(state.q)}">`;
+  $("filters").querySelectorAll(".chip").forEach(b => b.onclick = () => { state.filter = b.dataset.f; render(); });
+  const q = $("q"); q.oninput = () => { state.q = q.value; renderTable(); };
+}
+
+function visibleRows() {
+  const q = state.q.toLowerCase();
+  let rows = state.rows.filter(r =>
+    (state.filter === "All" || (state.filter === "Not applied" ? r.applied !== "yes" : r.status === state.filter)) &&
+    (!q || (r.company + " " + r.role).toLowerCase().includes(q)));
+  const k = state.sort;
+  rows.sort((a, b) => {
+    let x = a[k] ?? "", y = b[k] ?? "";
+    if (k === "fit_score") { x = parseFloat(x) || -1; y = parseFloat(y) || -1; }
+    return (x > y ? 1 : x < y ? -1 : 0) * state.dir;
+  });
+  return rows;
+}
+
+function fitClass(s) { const n = parseFloat(s); return isNaN(n) ? "" : n >= state.gate ? "good" : n >= state.gate - 15 ? "mid" : "low"; }
+
+function renderTable() {
+  const rows = visibleRows();
+  $("empty").hidden = state.rows.length > 0;
+  $("rows").innerHTML = rows.map(r => `
+    <tr data-id="${esc(r.id)}">
+      <td class="num">${esc(r.created)}${r.applied_date ? `<div class="role">sent ${esc(r.applied_date)}</div>` : ""}</td>
+      <td><div class="co">${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:inherit">${esc(r.company)}</a>` : esc(r.company)}</div>
+          <div class="role">${esc(r.role)}${r.location ? " · " + esc(r.location) : ""}</div></td>
+      <td class="num fit ${fitClass(r.fit_score)}">${r.fit_score ? esc(r.fit_score) + "%" : "—"}</td>
+      <td><input type="checkbox" data-act="applied" ${r.applied === "yes" ? "checked" : ""} aria-label="Applied"></td>
+      <td><select data-act="status">${state.statuses.map(s => `<option ${s === r.status ? "selected" : ""}>${s}</option>`).join("")}</select></td>
+      <td class="files">${r.files.map(f => `<a href="/files/${encodeURIComponent(r.id)}/${encodeURIComponent(f.name)}" target="_blank">${esc(f.label)}</a>`).join("") || "<span class='role'>—</span>"}</td>
+      <td class="hide-sm"><textarea data-act="notes" rows="1" placeholder="Add a note">${esc(r.notes)}</textarea></td>
+    </tr>`).join("");
+  $("rows").querySelectorAll("tr").forEach(tr => {
+    const id = tr.dataset.id;
+    tr.querySelector("[data-act=applied]").onchange = (e) => save(id, { applied: e.target.checked });
+    tr.querySelector("[data-act=status]").onchange = (e) => save(id, { status: e.target.value });
+    tr.querySelector("[data-act=notes]").onchange = (e) => save(id, { notes: e.target.value });
+  });
+}
+
+function render() { renderStats(); renderFilters(); renderTable(); }
+
+document.querySelectorAll("th[data-sort]").forEach(th => th.onclick = () => {
+  const k = th.dataset.sort; state.dir = state.sort === k ? -state.dir : -1; state.sort = k; renderTable();
+});
+window.addEventListener("focus", load);
+setInterval(() => { if (!document.activeElement || document.activeElement.tagName !== "TEXTAREA") load(); }, 20000);
+load();
+</script>
+</body>
+</html>

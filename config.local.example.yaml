@@ -1,0 +1,19 @@
+# Copy to config.local.yaml (git-ignored). Only the keys you set here override config.yaml.
+
+# llm:
+#   provider: openai
+#   providers:
+#     openai:                                   # e.g. Gemini through its OpenAI-compatible endpoint
+#       base_url: https://generativelanguage.googleapis.com/v1beta/openai
+#       api_key_env: GEMINI_API_KEY
+#       model: gemini-2.5-pro
+#       token_param: max_tokens
+
+# render:
+#   font: Calibri
+
+# gate:
+#   threshold: 85
+
+# tracker:
+#   port: 8800

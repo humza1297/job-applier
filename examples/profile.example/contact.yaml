@@ -1,0 +1,18 @@
+# Fictional example profile. Your real one lives in profile/contact.yaml (git-ignored).
+name: Alex Rivera
+phone: 555-010-2030
+email: alex.rivera@example.com
+email_alt: null
+linkedin: https://linkedin.com/in/alex-rivera-example
+github: https://github.com/alex-rivera-example
+location: Toronto, ON
+work_authorization: Open work permit
+work_modes: [onsite, hybrid, remote]
+contact_style: full            # or "labels": phone | Email | LinkedIn | GitHub as hyperlinks
+excluded_locations: []
+titles_allowed:
+  - Machine Learning Engineer
+  - AI Engineer
+  - Applied ML Engineer
+  - LLM Engineer
+  - Data Scientist

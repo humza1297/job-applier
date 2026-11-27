@@ -1,0 +1,21 @@
+# strength: strong = paid/production work · working = real projects · exposure = coursework/minor use
+- skill: Python
+  aliases: [python3]
+  strength: strong
+  evidence: [northwind-docai, contoso-churn]
+- skill: PyTorch
+  aliases: [torch]
+  strength: strong
+  evidence: [northwind-docai]
+- skill: LLM evaluation
+  aliases: [LLM benchmarking, model evaluation, evals]
+  strength: strong
+  evidence: [northwind-docai]
+- skill: AWS
+  aliases: [Amazon Web Services, ECS, S3, SageMaker]
+  strength: working
+  evidence: [northwind-docai]
+- skill: Kubernetes
+  aliases: [k8s]
+  strength: exposure
+  evidence: [coursework]
