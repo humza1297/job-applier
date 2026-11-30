@@ -102,6 +102,26 @@ Exit codes: `0` done, `2` stopped at the fit gate, `1` error.
   page (`--url`) and the model's own knowledge, and marks inferences as such.
 - **Privacy:** API mode sends your profile to the provider you choose.
 
+**When the model returns bad output.** API mode never trusts model output blindly. It recovers in the safest
+direction, and lists every recovery in the console and in `ats_report.md`:
+
+| Problem | What happens |
+|---|---|
+| Fit answer uses values other than `full` / `partial` / `none` (or `must` / `nice`) | The model is asked once more, with the exact errors. If it's still wrong, the requirement counts as **none** and the type as **must**, so a confused model can lower your score but never raise it. |
+| Project scaffold isn't valid JSON | Asked once more; if it fails again, the scaffold is **skipped** and the run continues. The proposal is still saved. |
+| Reviewer's "corrected" resume is invalid or too long | **Ignored**; the previous, already-checked resume is kept. |
+| Reviewer's "corrected" cover letter is outside the word range | **Ignored**; the previous letter is kept. |
+| Final ATS check fails | The job is **not** marked Ready. The tracker gets a note to fix it first. |
+| `--no-pdf` | A missing PDF is a warning, not a failure. |
+
+**Using Ollama (local, no key):** set `provider: openai` in `config.local.yaml`, then under
+`llm.providers.openai` set:
+- `base_url: http://localhost:11434/v1`
+- `model: <a model you have pulled>`
+- `token_param: max_tokens`
+
+No API key is needed for `localhost`. Use the largest model your machine can run.
+
 Everything for one job lands in `jobs/<date>_<company>_<role>/`:
 `jd.md`, `jd.json`, `company_research.md`, `fit_report.md`, `resume.docx/.pdf`, `cover_letter.docx/.pdf`,
 `project_proposal.md`, `project_scaffold/` and `ats_report.md`.

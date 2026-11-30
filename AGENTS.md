@@ -78,7 +78,11 @@ It runs the same stages with the same prompts through `tools/llm.py`. **Status:*
   path).
 - **Untested:** the Anthropic API and hosted providers. Expect request/response issues there, and fix them in
   `tools/llm.py` / `tools/jobapplier.py`.
-- **Small models:** they produce unstable fit scores. Don't treat their output as final. The provider, model, base URL and key
+- **Small models:** they produce unstable fit scores. Don't treat their output as final.
+- **Bad model output is recovered conservatively:** invalid fit values count as none/must after one retry; a
+  failed scaffold is skipped; invalid reviewer corrections are ignored; a job is marked Ready only if the ATS
+  check passes. Keep any change to `tools/jobapplier.py` in that direction. A model error must never raise a
+  score or lose a good file. See README → "When the model returns bad output". The provider, model, base URL and key
 variable come from `config.yaml → llm` (overridable in `config.local.yaml`); keys come from `.env`.
 
 ## Code map

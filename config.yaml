@@ -84,4 +84,4 @@ llm:
     # Any other OpenAI-compatible endpoint works with provider: openai and a different base_url, e.g.
     #   Gemini:     https://generativelanguage.googleapis.com/v1beta/openai   (GEMINI_API_KEY)
     #   OpenRouter: https://openrouter.ai/api/v1                              (OPENROUTER_API_KEY)
-    #   Ollama:     http://localhost:11434/v1                                 (any non-empty key)
+    #   Ollama:     http://localhost:11434/v1                                 (no key needed; set token_param: max_tokens)
