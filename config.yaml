@@ -15,6 +15,7 @@ resume:
   summary_max_words: 20
   max_pages: 1
   headings: [summary, experience, education, skills]   # ATS checker looks for these words
+  banned_words: [demo, poc]        # flagged by the ATS check (say "solutions" for client work)
   section_titles:
     summary: Professional Summary
     experience: Professional Experience

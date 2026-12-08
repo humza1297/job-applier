@@ -20,7 +20,12 @@ one-pager — start from it), `profile/projects/*.md`, `profile/master_resume.*`
    - Pull in extra facts from the master resume and project summaries when they match the JD better than a
      base bullet (e.g. specific accuracy numbers, model names, workflow details).
    - Mirror JD terminology where truthful. Keep one bold span per bullet on the key metric/tech.
-5. **Trim skills** to what this JD values, JD's must-haves first.
+5. **Build the skills section as the ATS keyword net.**
+   - Add every `jd.json` must-have, nice-to-have and keyword that `skills_inventory.yaml` supports, in the
+     JD's wording.
+   - Trim non-JD items to make room.
+   - Collect the unsupported ones for the "not added — no evidence" list in `tailoring_notes.md`, and tell
+     the candidate.
 6. **Render** and read the output. If it doesn't fit on one page (exit code 3), cut the least relevant bullet
    or skill items and render again. Never cut the anchor role below 3 bullets.
 7. **Self-check** before handing off: every claim traceable? every must-have that has evidence appears at

@@ -35,10 +35,23 @@ first, then skill items). Never drop below the renderer's minimum layout by hand
 - Use the JD's exact terms where they truthfully describe the work (e.g. "RAG", "LLM evaluation", "MLOps").
 - Dates, company names, role titles and locations are copied exactly from `base_resume.yaml`.
 
-## Skills
-- Only groups and items that this JD values or that support the bullets. Cut the rest.
-- Put the JD's must-have tools first in each group. 4–6 groups max.
-- Every skill listed must be evidenced in `skills_inventory.yaml`.
+## Skills (also the ATS keyword net)
+- **Every application must pass ATS filters.** The Technical Skills section is where JD keywords land:
+  - Add **every JD must-have, nice-to-have and keyword the profile supports**, using the JD's exact wording.
+  - Group them sensibly (e.g. "LLMs & Agents", "Evaluation & Data", "Cloud & Deployment").
+- **A JD keyword the profile does not support** is never added. List it for the candidate as "not added — no
+  evidence" so they can decide.
+- **No room on the page?** Cut weaker non-JD items first; never cut a supported JD keyword.
+- **Order:** the JD's must-have tools first in each group. 4–6 groups max.
+- **Evidence:** every skill listed must be evidenced in `skills_inventory.yaml`.
+
+## Word choice
+- **Client and production work is "solutions"**, never "demos" or "POCs". Describe what was delivered: built,
+  deployed, delivered.
+- **Prefer ownership verbs** over role labels. For solo work, write "Independently architected, developed and
+  delivered…" rather than "…as the sole engineer".
+- **Summary framing for end-to-end work:** "from problem identification through solution development, evaluation
+  and deployment".
 
 ## Choosing the title
 Pick the JD's own title if the candidate's experience truthfully supports it; otherwise the closest from

@@ -206,3 +206,19 @@ def test_labels_contact_style_links_without_visible_address(tmp_path):
     assert f"mailto:{contact['email']}" in flags["links"]
     assert contact["linkedin"] in flags["links"] and contact["github"] in flags["links"]
     assert any(l.startswith("tel:+1") for l in flags["links"])
+
+
+def test_skills_net_and_banned_words(tmp_path):
+    job = new_job_folder.create("Acme", "MLE", date="2026-12-08")
+    resume = {"summary": ["Built things."], "skills": [{"group": "ML", "items": "PyTorch"}],
+              "experience": [{"company": "X", "role": "Y", "bullets": ["Used Docker for client demos and a POC."]}]}
+    import yaml
+    (job / "resume.yaml").write_text(yaml.safe_dump(resume), encoding="utf-8")
+    render.build_resume(resume, load_contact(), 10, 0.6).save(job / "resume.docx")
+    (job / "jd.json").write_text(json.dumps({"must_have": ["PyTorch", "Docker"], "keywords": ["Kubernetes"]}),
+                                 encoding="utf-8")
+    res = ats_check.check(job, require_pdf=False)
+    checks = {c["check"]: c for c in res["checks"]}
+    assert res["skills_section_missing"] == ["Docker"]                 # in a bullet, not in Skills
+    assert not checks["No 'demo'/'POC' wording"]["ok"]
+    assert "demo" in checks["No 'demo'/'POC' wording"]["detail"] and "poc" in checks["No 'demo'/'POC' wording"]["detail"]

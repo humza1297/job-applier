@@ -27,6 +27,7 @@ SUMMARY_MAX_SENTENCES = int(setting("resume.summary_max_sentences", 3))
 SUMMARY_MAX_WORDS = int(setting("resume.summary_max_words", 20))
 MAX_PAGES = int(setting("resume.max_pages", 1))
 COVER_MIN, COVER_MAX = int(setting("cover_letter.min_words", 150)), int(setting("cover_letter.max_words", 200))
+BANNED_WORDS = [w.lower() for w in setting("resume.banned_words", ["demo", "poc"])]
 
 
 def normalize(text: str) -> str:
@@ -144,6 +145,19 @@ def check(job: Path, require_pdf: bool = True) -> dict:
     if must:
         add("Must-have keyword coverage >= 80%", cov["must"] >= 80, f"{cov['must']}%", hard=False)
 
+    # --- skills section as the ATS keyword net (prompts/rules/resume_rules.md)
+    skills_text = normalize(" ".join(
+        f"{s.get('group', '')} {s['items'] if isinstance(s.get('items'), str) else ', '.join(s.get('items') or [])}"
+        for s in resume.get("skills", []) if isinstance(s, dict)))
+    in_body_not_skills = [k for k in must + nice + extra if has_keyword(tn, k) and not has_keyword(skills_text, k)]
+    if resume.get("skills"):
+        add("JD keywords also listed in Technical Skills", not in_body_not_skills,
+            ("add to Skills: " + ", ".join(in_body_not_skills)) if in_body_not_skills else "", hard=False)
+
+    # --- word choice (prompts/rules/resume_rules.md → Word choice)
+    banned = [w for w in BANNED_WORDS if re.search(rf"(?<![a-z]){w}s?(?![a-z])", tn)]
+    add("No 'demo'/'POC' wording", not banned, ", ".join(banned), hard=False)
+
     # --- cover letter
     if (job / "cover_letter.md").exists():
         n = cover_body_words((job / "cover_letter.md").read_text(encoding="utf-8"))
@@ -154,6 +168,7 @@ def check(job: Path, require_pdf: bool = True) -> dict:
         "checks": results,
         "keyword_coverage": cov,
         "missing_keywords": {k: [w for w, ok in v.items() if not ok] for k, v in kw.items()},
+        "skills_section_missing": in_body_not_skills,
     }
 
 
@@ -167,7 +182,10 @@ def to_markdown(res: dict) -> str:
     out += ["", f"Keyword coverage — must-have: {cov['must']}% · nice-to-have: {cov['nice']}% · other: {cov['keywords']}%"]
     for k, missing in res["missing_keywords"].items():
         if missing:
-            out.append(f"- Missing ({k}): {', '.join(missing)}")
+            out.append(f"- Missing ({k}): {', '.join(missing)} → add to Skills if the profile supports it, "
+                       "otherwise tell the candidate (not added — no evidence)")
+    if res.get("skills_section_missing"):
+        out.append(f"- In the resume but not in Technical Skills: {', '.join(res['skills_section_missing'])}")
     return "\n".join(out) + "\n"
 
 

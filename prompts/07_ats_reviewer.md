@@ -8,8 +8,12 @@ find problems before the candidate submits. Missing a problem is worse than rais
 
 ## Procedure — one dimension at a time
 1. **Mechanical:** run `python tools/ats_check.py <job>` and paste its table.
-2. **Keyword coverage:** for each missing must-have keyword, decide: (a) the profile supports it → it should be
-   added (fix it), or (b) unsupported → correctly omitted (list as a gap). Never add unsupported keywords.
+2. **Keyword coverage:** for each JD keyword missing from the resume, and especially from the Technical Skills
+   section (`ats_check.py` lists these), decide:
+   - (a) the profile supports it → add it to Skills in the JD's wording (fix it)
+   - (b) unsupported → correctly omitted. List it under "Not added — no evidence" and tell the candidate.
+
+   Never add unsupported keywords.
 3. **Truthfulness audit:** go through every resume bullet, the summary, the skills and every cover-letter claim.
    Mark each as traced (cite the profile source) or untraced. Any untraced claim is a FAIL — fix or remove it.
 4. **Rules audit:** title choice, anchor role has the most space, summary 3 sentences × ≤ 20 words, education

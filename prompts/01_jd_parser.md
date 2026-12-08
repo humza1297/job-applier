@@ -33,7 +33,8 @@ requirement list an ATS and a hiring manager would actually screen on.
 - Split compound requirements into atomic, checkable items ("Python and SQL" → two items). Each item is a
   skill/tool/practice an ATS would search for, written the way the JD writes it.
 - Add aliases with `|` for common variants (`"Hugging Face|HuggingFace|Transformers"`). The ATS checker
-  matches any alias.
+  matches any alias. Aliases must be **whole words or phrases**, never stems: the checker uses word boundaries, so
+  `collaborat` never matches "collaborating". Write `collaborating|collaboration|collaborate`.
 - **keywords**: other terms that appear 2+ times or in the title/first paragraph (domains, methods,
   practices) that aren't already listed.
 - Soft skills ("communication", "team player") go in `keywords` only if repeated; never in must_have.
