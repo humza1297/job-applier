@@ -48,7 +48,8 @@ def has_keyword(text_norm: str, keyword: str) -> bool:
 
 
 def word_count(s: str) -> int:
-    return len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'’+.#/-]*", s))
+    # "1,000" and "$18.68" count as one word each
+    return len(re.findall(r"[A-Za-z0-9](?:[A-Za-z0-9'’+.#/-]|,(?=\d))*", s))
 
 
 def cover_body_words(md: str) -> int:
@@ -149,7 +150,10 @@ def check(job: Path, require_pdf: bool = True) -> dict:
     skills_text = normalize(" ".join(
         f"{s.get('group', '')} {s['items'] if isinstance(s.get('items'), str) else ', '.join(s.get('items') or [])}"
         for s in resume.get("skills", []) if isinstance(s, dict)))
-    in_body_not_skills = [k for k in must + nice + extra if has_keyword(tn, k) and not has_keyword(skills_text, k)]
+    education_text = normalize(" ".join(f"{e.get('school', '')} {e.get('degree', '')}"
+                                        for e in resume.get("education", []) if isinstance(e, dict)))
+    in_body_not_skills = [k for k in must + nice + extra if has_keyword(tn, k) and not has_keyword(skills_text, k)
+                          and not has_keyword(education_text, k)]          # degree keywords belong in Education
     if resume.get("skills"):
         add("JD keywords also listed in Technical Skills", not in_body_not_skills,
             ("add to Skills: " + ", ".join(in_body_not_skills)) if in_body_not_skills else "", hard=False)

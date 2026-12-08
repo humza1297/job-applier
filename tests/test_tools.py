@@ -222,3 +222,8 @@ def test_skills_net_and_banned_words(tmp_path):
     assert res["skills_section_missing"] == ["Docker"]                 # in a bullet, not in Skills
     assert not checks["No 'demo'/'POC' wording"]["ok"]
     assert "demo" in checks["No 'demo'/'POC' wording"]["detail"] and "poc" in checks["No 'demo'/'POC' wording"]["detail"]
+
+
+def test_word_count_treats_numbers_as_one_word():
+    assert ats_check.word_count("cut cost from $18.68 to $0.61 per 1,000 pages") == 9
+    assert ats_check.word_count("one,two") == 2

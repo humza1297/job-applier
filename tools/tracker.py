@@ -158,16 +158,17 @@ class Handler(BaseHTTPRequestHandler):
         path = unquote(urlparse(self.path).path)
         if not path.startswith("/api/applications/"):
             return self._send(404, b"not found", "text/plain")
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > MAX_BODY:
+            return self._json(413, {"error": "request too large"})
+        raw = self.rfile.read(length)   # always drain the body, so a rejection doesn't reset the connection
         # CSRF: a JSON content type forces a CORS preflight that this server never approves,
         # and a foreign Origin is rejected outright.
         if not (self.headers.get("Content-Type") or "").lower().startswith("application/json") or not self._origin_ok():
             return self._json(403, {"error": "cross-site or non-JSON request refused"})
-        length = int(self.headers.get("Content-Length") or 0)
-        if length > MAX_BODY:
-            return self._json(413, {"error": "request too large"})
         row_id = path.rsplit("/", 1)[-1]
         try:
-            body = json.loads(self.rfile.read(length) or b"{}")
+            body = json.loads(raw or b"{}")
             if not isinstance(body, dict):
                 raise ValueError("expected a JSON object")
             fields = {k: str(v)[:MAX_NOTE] if isinstance(v, str) else v for k, v in body.items() if k in EDITABLE}
