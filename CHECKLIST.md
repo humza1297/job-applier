@@ -36,6 +36,7 @@ Tick `[x]` only when an item is on disk and its tests pass. Resume from the firs
 
 ## Next  (43 tests passing as of 2026-11-27)
 - [x] Git safe.directory exception added; hook enabled (`core.hooksPath .githooks`); `privacy_guard.py --all` passes
+- [x] GitHub Actions: tests, privacy check and lint on every pull request (`.github/workflows/checks.yml`)
 - [ ] First real `/new-job` dry run; tune prompts from the user's feedback
 - [ ] Push to GitHub (after `privacy_guard.py --all` passes)
 - [ ] Live test against the Anthropic API (incl. web search) and a hosted OpenAI-compatible provider

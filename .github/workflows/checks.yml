@@ -1,0 +1,39 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      # Each check runs even if an earlier one failed, so one run shows every problem.
+      - name: Tests
+        run: python -m pytest -q
+      # profile/ is never in git, so here the guard finds blocked paths and API keys, but it can't
+      # recognise your own contact details. The local pre-commit hook does that.
+      - name: Privacy check
+        if: ${{ !cancelled() }}
+        run: python tools/privacy_guard.py --all
+      - name: Lint tools/
+        if: ${{ !cancelled() }}
+        run: python -m ruff check tools
+      - name: Lint tests/
+        if: ${{ !cancelled() }}
+        run: python -m ruff check tests
