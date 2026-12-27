@@ -108,6 +108,7 @@ variable come from `config.yaml → llm` (overridable in `config.local.yaml`); k
 
 ## Before you finish a task
 - Run `python -m pytest -q`. Everything must pass.
+- Run `python -m ruff check tools tests`. It must pass.
 - If you touched tracked files: run `python tools/privacy_guard.py --all`. It must pass.
 - If you built something: update `CHECKLIST.md`.
 - Commit only when the user asks.

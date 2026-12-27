@@ -210,6 +210,8 @@ profile/  jobs/  .env    YOUR DATA — git-ignored
 
 ```bash
 .venv/Scripts/python -m pytest -q
+.venv/Scripts/python -m ruff check tools tests
 ```
 
 The tests are offline. API mode is tested with a mock model against the fictional example profile.
+GitHub Actions runs the tests, the privacy check and the lint on every pull request (`.github/workflows/checks.yml`).
